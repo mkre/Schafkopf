@@ -288,16 +288,7 @@ function init() {
     document.getElementById("errorModalBody").textContent = message;
     $("#errorModal").modal();
     
-    // If we get an error and have a pre-selected card, unselect it since it's invalid
-    if (preSelectedCard) {
-      const card = document.getElementById(preSelectedCard);
-      if (card) {
-        card.style.border = "";
-        card.style.borderRadius = "";
-        card.style.boxShadow = "";
-      }
-      preSelectedCard = null;
-    }
+    clearPreSelectedCard();
   });
 
   connection.on("ReceiveInfo", function (message) {
@@ -435,6 +426,29 @@ function init() {
 
   // Track pre-selected card
   let preSelectedCard = null;
+  let preSelectedPlayPending = false;
+  let gameState = "Idle";
+
+  function clearPreSelectedCard() {
+    if (preSelectedCard) {
+      const card = document.getElementById(preSelectedCard);
+      if (card) {
+        card.style.border = "";
+        card.style.borderRadius = "";
+        card.style.boxShadow = "";
+      }
+    }
+    preSelectedCard = null;
+    preSelectedPlayPending = false;
+  }
+
+  function invokePlayCard(cardName) {
+    preSelectedPlayPending = true;
+    connection.invoke("PlayCard", cardName).catch(function (err) {
+      preSelectedPlayPending = false;
+      console.error(err.toString());
+    });
+  }
 
   connection.on("RevealPlayerCards", function(playerName, cards) {
     // Remove any existing revealed cards first
@@ -494,9 +508,12 @@ function init() {
 
   connection.on("ReceiveHand", function (cards) {
     var hand = document.getElementById("hand");
+    if (preSelectedCard && !cards.includes(preSelectedCard)) {
+      clearPreSelectedCard();
+    } else {
+      preSelectedPlayPending = false;
+    }
     hand.innerHTML = "";
-    // Clear pre-selection when receiving a new hand (new trick)
-    preSelectedCard = null;
     
     for (const cardName of cards) {
       var card = document.createElement("img");
@@ -514,27 +531,22 @@ function init() {
       card.addEventListener("click", function (event) {
         const cardElement = event.currentTarget;
         const clickedCard = cardElement.id;
-        const isMyTurn = document.getElementById("player-bottom-name").classList.contains("active-player");
+        if (preSelectedPlayPending) {
+          event.preventDefault();
+          return;
+        }
+        const isCardActionPhase = gameState === "Playing" || gameState === "HochzeitExchangeCards";
+        const isMyTurn = isCardActionPhase && document.getElementById("player-bottom-name").classList.contains("active-player");
         
         // If it's not my turn, handle pre-selection
         if (!isMyTurn) {
           // Toggle pre-selection
           if (preSelectedCard === clickedCard) {
             // Unselect
-            preSelectedCard = null;
-            cardElement.style.border = "";
-            cardElement.style.borderRadius = "";
-            cardElement.style.boxShadow = "";
+            clearPreSelectedCard();
           } else {
             // Clear previous pre-selection if any
-            if (preSelectedCard) {
-              const prevCard = document.getElementById(preSelectedCard);
-              if (prevCard) {
-                prevCard.style.border = "";
-                prevCard.style.borderRadius = "";
-                prevCard.style.boxShadow = "";
-              }
-            }
+            clearPreSelectedCard();
             // Set new pre-selection
             preSelectedCard = clickedCard;
             cardElement.style.border = "3px solid orange";
@@ -543,13 +555,8 @@ function init() {
           }
         } else {
           // If it's my turn, play the card
-          connection
-            .invoke("PlayCard", clickedCard)
-            .catch(function (err) {
-              return console.error(err.toString());
-            });
-          // Clear pre-selection after playing
-          preSelectedCard = null;
+          clearPreSelectedCard();
+          invokePlayCard(clickedCard);
         }
         event.preventDefault();
       });
@@ -557,7 +564,8 @@ function init() {
     }
   });
 
-  connection.on("ReceivePlayers", function (players, infos, actionPlayer) {
+  connection.on("ReceivePlayers", function (players, infos, actionPlayer, currentGameState) {
+    gameState = currentGameState;
     const playersPositions = new Array("player-bottom", "player-left", "player-top", "player-right");
     for (let i = 0; i < 4; i++) {
       const player = document.getElementById(playersPositions[i] + "-name");
@@ -566,23 +574,12 @@ function init() {
       info.textContent = infos[i]
       if (i == actionPlayer) {
         player.classList.add("active-player");
-        // Auto-play pre-selected card if it's our turn and we have one selected
-        if (preSelectedCard) {
-          connection
-            .invoke("PlayCard", preSelectedCard)
-            .then(() => {
-              // Only clear pre-selection if the play was successful
-              preSelectedCard = null;
-            })
-            .catch(function (err) {
-              // Error is handled by ReceiveError event handler
-              // Do not clear preSelectedCard here as it will be cleared by ReceiveError if needed
-              return console.error(err.toString());
-            });
-        }
       } else {
         player.classList.remove("active-player");
       }
+    }
+    if (gameState === "Playing" && actionPlayer === 0 && preSelectedCard && !preSelectedPlayPending) {
+      invokePlayCard(preSelectedCard);
     }
   });
 
@@ -609,20 +606,10 @@ function init() {
       setZIndexOfCardsOnTable(zIndexCardBottom, zIndexCardLeft, zIndexCardTop, zIndexCardRight);
       zIndexCardsCurrentTrick = [zIndexCardBottom, zIndexCardLeft, zIndexCardTop, zIndexCardRight];
     }
-    // Store z-indices for "see last trick button" and clear preselection when trick is complete
+    // Store z-indices for "see last trick button"
     else
     {
       zIndexCardsLastTrick = zIndexCardsCurrentTrick;
-      // Clear preselection when all 4 cards have been played
-      if (preSelectedCard) {
-        const prevCard = document.getElementById(preSelectedCard);
-        if (prevCard) {
-          prevCard.style.border = "";
-          prevCard.style.borderRadius = "";
-          prevCard.style.boxShadow = "";
-        }
-        preSelectedCard = null;
-      }
     }
     document.getElementById("card-bottom").src = cards[0] != "" ? `/carddecks/noto/${cards[0]}.svg` : "/carddecks/blank.svg";
     document.getElementById("card-left").src = cards[1] != "" ? `/carddecks/noto/${cards[1]}.svg` : "/carddecks/blank.svg";

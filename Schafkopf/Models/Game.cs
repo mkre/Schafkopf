@@ -164,11 +164,11 @@ namespace Schafkopf.Models
             GameState.FindTeams();
             GameState.ActionPlayer = GameState.PlayingPlayers.IndexOf(GameState.Players[GameState.StartPlayer]);
             GameState.NewTrick();
-            await SendPlayers(hub);
             foreach (Player player in GameState.PlayingPlayers)
             {
                 await player.SendHand(hub, GameState.AnnouncedGame, GameState.GetTrumpColor());
             }
+            await SendPlayers(hub);
             GameState.AllowedToAnnounceContraPlayers.Clear();
             GameState.AddPlayerToAllowedToAnnounceContraPlayers(GameState.Group0);
             await SendUpdateContraButton(hub, GetPlayingPlayersConnectionIds());
@@ -587,7 +587,8 @@ namespace Schafkopf.Models
                             "ReceivePlayers",
                             new String[4] { player.Name, "", "", "" },
                             new String[4] { "", "", "", "" },
-                            -1
+                            -1,
+                            GameState.CurrentGameState.ToString()
                         );
                     }
                 }
@@ -616,7 +617,8 @@ namespace Schafkopf.Models
                         "ReceivePlayers",
                         permutedPlayers,
                         permutedPlayerInfos,
-                        GameState.ActionPlayer >= 0 ? (GameState.ActionPlayer + 4 - i) % 4 : GameState.ActionPlayer
+                        GameState.ActionPlayer >= 0 ? (GameState.ActionPlayer + 4 - i) % 4 : GameState.ActionPlayer,
+                        GameState.CurrentGameState.ToString()
                     );
                 }
             }
