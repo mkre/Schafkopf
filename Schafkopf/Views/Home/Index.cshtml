@@ -78,6 +78,8 @@
       <div class="modal-header">
         <h5 class="modal-title" id="announceModalTitle"></h5>
       </div>
+      <div class="modal-body d-none" id="announceModalBody">
+      </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" id="announceNoButton">Nein</button>
         <button type="button" class="btn btn-primary" id="announceYesButton">Ja</button>
@@ -389,5 +391,5 @@
 </div>
 
 <script src="~/js/signalr/dist/browser/signalr.js"></script>
-<script src="~/js/schafkopf.js"></script>
+<script src="~/js/schafkopf.js" asp-append-version="true"></script>
 <script src="~/js/tts.js"></script>

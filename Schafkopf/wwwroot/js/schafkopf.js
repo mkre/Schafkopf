@@ -303,6 +303,26 @@ function init() {
 
   connection.on("AskAnnounce", function (message) {
     document.getElementById("announceModalTitle").textContent = "Magst du spielen?";
+    const modalBody = document.getElementById("announceModalBody");
+    modalBody.innerHTML = "";
+    modalBody.classList.add("d-none");
+    const answers = document.createElement("ul");
+    for (const position of ["left", "top", "right"]) {
+      const playerName = document.getElementById(`player-${position}-name`).textContent.trim();
+      const answer = document.getElementById(`player-${position}-info`).textContent.trim();
+      if (answer) {
+        const answerItem = document.createElement("li");
+        answerItem.textContent = `${playerName}: ${answer}`;
+        answers.appendChild(answerItem);
+      }
+    }
+    if (answers.childElementCount > 0) {
+      const heading = document.createElement("div");
+      heading.textContent = "Bisherige Antworten:";
+      modalBody.classList.remove("d-none");
+      modalBody.appendChild(heading);
+      modalBody.appendChild(answers);
+    }
     showModal('#announceModal');
   });
 
@@ -333,11 +353,15 @@ function init() {
   });
 
   connection.on("AskAnnounceHochzeit", function (message) {
+    document.getElementById("announceModalBody").textContent = "";
+    document.getElementById("announceModalBody").classList.add("d-none");
     document.getElementById("announceModalTitle").textContent = "Magst du eine Hochzeit anbieten?";
     showModal('#announceModal');
   });
 
   connection.on("AskWantToMarryPlayer", function (message) {
+    document.getElementById("announceModalBody").textContent = "";
+    document.getElementById("announceModalBody").classList.add("d-none");
     document.getElementById("announceModalTitle").textContent = `Magst du ${message} heiraten?`;
     showModal('#announceModal');
   });
