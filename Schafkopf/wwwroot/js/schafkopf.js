@@ -296,12 +296,13 @@ function init() {
     $("#infoModal").modal();
   });
 
-  connection.on("AskUsername", function (message) {
+  connection.on("ReconnectFailed", function () {
+    localStorage.removeItem("gameId");
     localStorage.removeItem("userId");
-    document.getElementById("startModalUserName").value = localStorage.getItem("userName");
-    showModal('#usernameModal');
-    $('#usernameModal').on('shown.bs.modal', function () {
-      $('#startModalUserName').focus();
+    document.getElementById("gameIdInput").value = "";
+    showModal('#gameIdModal');
+    $('#gameIdModal').on('shown.bs.modal', function () {
+      $('#gameIdInput').focus();
     })
   });
 
@@ -976,50 +977,52 @@ document
 document
   .getElementById("gameIdSubmitButton")
   .addEventListener("click", function (event) {
-    if (document.getElementById("newTableCheck").checked == true) {
-      // Clear localStorage before creating a new table
-      localStorage.removeItem("gameId");
-      localStorage.removeItem("userId");
-      connection.invoke("GameExists", document.getElementById("gameIdInput").value)
-       .then((result) =>  {
-        if (result == true) {
+    event.preventDefault();
+    const gameId = document.getElementById("gameIdInput").value;
+    const createNewTable = document.getElementById("newTableCheck").checked;
+    localStorage.removeItem("gameId");
+    localStorage.removeItem("userId");
+
+    connection.invoke("GameExists", gameId)
+      .then((exists) => {
+        if (createNewTable && exists) {
           document.getElementById("errorModalBody").textContent = "Tisch existiert bereits!";
           $("#errorModal").modal();
           return;
-        } else {
-          hideModal('#gameIdModal');
-          connection.invoke("CreateGame",
-                            document.getElementById("gameIdInput").value,
-                            document.getElementById("kurzesBlattRadio").checked,
-                            document.getElementById("bettelEnabledCheck").checked,
-                            document.getElementById("hochzeitEnabledCheck").checked,
-                            document.getElementById("klopfenEnabledCheck").checked)
-                    .catch(function (err) {
-                      return console.error(err.toString());
-          });
-          localStorage.setItem("gameId", document.getElementById("gameIdInput").value);
-          tryReconnect();
-
-       }})
-       .catch(function (err) {
-        return console.error(err.toString());
-      });
-      
-    } else {
-      connection.invoke("GameExists", document.getElementById("gameIdInput").value)
-       .then((result) =>  {
-        if (result == false) {
+        }
+        if (!createNewTable && !exists) {
           document.getElementById("errorModalBody").textContent = "Tisch existiert nicht!";
           $("#errorModal").modal();
           return;
+        }
+
+        if (createNewTable) {
+          connection.invoke("CreateGame",
+            gameId,
+            document.getElementById("kurzesBlattRadio").checked,
+            document.getElementById("bettelEnabledCheck").checked,
+            document.getElementById("hochzeitEnabledCheck").checked,
+            document.getElementById("klopfenEnabledCheck").checked)
+            .then((created) => {
+              if (!created) {
+                return;
+              }
+              localStorage.setItem("gameId", gameId);
+              hideModal('#gameIdModal');
+              tryReconnect();
+            })
+            .catch(function (err) {
+              return console.error(err.toString());
+            });
         } else {
+          localStorage.setItem("gameId", gameId);
           hideModal('#gameIdModal');
-          localStorage.setItem("gameId", document.getElementById("gameIdInput").value);
           tryReconnect();
         }
+      })
+      .catch(function (err) {
+        return console.error(err.toString());
       });
-    }
-    event.preventDefault();
   });
 
 document
@@ -1027,6 +1030,26 @@ document
   .addEventListener("click", function (event) {
     connect();
     event.preventDefault();
+  });
+
+document
+  .getElementById("changeTableButton")
+  .addEventListener("click", function (event) {
+    event.preventDefault();
+    if (!window.confirm("Möchtest du den aktuellen Tisch verlassen und einen anderen Tisch erstellen oder betreten?")) {
+      return;
+    }
+
+    const resetTableSession = function () {
+      localStorage.removeItem("gameId");
+      localStorage.removeItem("userId");
+      window.location.reload();
+    };
+    connection.stop()
+      .then(resetTableSession)
+      .catch(function (err) {
+        return console.error(err.toString());
+      });
   });
 
 document

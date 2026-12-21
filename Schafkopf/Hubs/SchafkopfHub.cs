@@ -303,13 +303,13 @@ namespace Schafkopf.Hubs
         {
             if (gameId == null || !Games.Keys.Contains(gameId))
             {
-                await Clients.Caller.SendAsync("AskUsername");
+                await Clients.Caller.SendAsync("ReconnectFailed");
                 return;
             }
             Game game = Games[gameId];
             if (!game.GameState.Players.Any(p => p.Id == userId))
             {
-                await Clients.Caller.SendAsync("AskUsername");
+                await Clients.Caller.SendAsync("ReconnectFailed");
                 return;
             }
             Context.Items.Add("game", game);
@@ -361,13 +361,13 @@ namespace Schafkopf.Hubs
             }
         }
 
-        public async Task CreateGame(string gameId, bool isShortHand, bool withBettel, bool withHochzeit, bool withKlopfen)
+        public async Task<bool> CreateGame(string gameId, bool isShortHand, bool withBettel, bool withHochzeit, bool withKlopfen)
         {
             Game game;
             if (Games.Keys.Contains(gameId))
             {
                 await Clients.Caller.SendAsync("ReceiveError", "Tisch existiert bereits!");
-                return;
+                return false;
             }
             else
             {
@@ -379,6 +379,7 @@ namespace Schafkopf.Hubs
                 rules.contraMustBeSaidBeforeTrickCard = 2;
                 game = new Game(rules);
                 Games[gameId] = game;
+                return true;
             }
         }
 
