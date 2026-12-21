@@ -4,7 +4,7 @@ This guide provides step-by-step instructions for AI agents and automated system
 
 ## Prerequisites
 
-- .NET SDK 6.0 or higher installed
+- .NET 10 SDK installed
 - Node.js/npm (for frontend dependencies)
 - Git
 - **For dev containers**: Git must be configured (see "Git Configuration" section below)
@@ -177,7 +177,7 @@ Then attach your debugger to the process.
 - Always run `dotnet dev-certs https` when setting up a new development environment
 - The certificate is machine-specific; it's stored in your local certificate store and not committed to git
 - Build tasks are configured in `.vscode/tasks.json` if using Visual Studio Code
-- The solution uses .NET 6.0 as the target framework
+- The solution uses .NET 10 as the target framework
 
 ### Merge Request / Pull Request Requirements for AI-assisted edits
 

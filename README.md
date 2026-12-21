@@ -88,7 +88,7 @@ Note, that this is a German game so everything in the game is in German.
 
 ### Setup Instructions
 
-This is a .NET 6.0 core project. To set up your development environment:
+This is a .NET 10 project. To set up your development environment:
 
 1. **Install .NET SDK**: Check out https://dotnet.microsoft.com/download for more information about .NET
 
