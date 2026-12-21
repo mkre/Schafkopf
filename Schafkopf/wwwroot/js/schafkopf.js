@@ -42,6 +42,29 @@ function hideModal(modal) {
   })
 }
 
+function renderPlayerResponses(modalBodyId, headingText) {
+  const modalBody = document.getElementById(modalBodyId);
+  modalBody.innerHTML = "";
+  modalBody.classList.add("d-none");
+  const answers = document.createElement("ul");
+  for (const position of ["left", "top", "right"]) {
+    const playerName = document.getElementById(`player-${position}-name`).textContent.trim();
+    const answer = document.getElementById(`player-${position}-info`).textContent.trim();
+    if (answer) {
+      const answerItem = document.createElement("li");
+      answerItem.textContent = `${playerName}: ${answer}`;
+      answers.appendChild(answerItem);
+    }
+  }
+  if (answers.childElementCount > 0) {
+    const heading = document.createElement("div");
+    heading.textContent = headingText;
+    modalBody.classList.remove("d-none");
+    modalBody.appendChild(heading);
+    modalBody.appendChild(answers);
+  }
+}
+
 function tryReconnect() {
   var userId = localStorage.getItem("userId");
   var gameId = localStorage.getItem("gameId");
@@ -303,30 +326,12 @@ function init() {
 
   connection.on("AskAnnounce", function (message) {
     document.getElementById("announceModalTitle").textContent = "Magst du spielen?";
-    const modalBody = document.getElementById("announceModalBody");
-    modalBody.innerHTML = "";
-    modalBody.classList.add("d-none");
-    const answers = document.createElement("ul");
-    for (const position of ["left", "top", "right"]) {
-      const playerName = document.getElementById(`player-${position}-name`).textContent.trim();
-      const answer = document.getElementById(`player-${position}-info`).textContent.trim();
-      if (answer) {
-        const answerItem = document.createElement("li");
-        answerItem.textContent = `${playerName}: ${answer}`;
-        answers.appendChild(answerItem);
-      }
-    }
-    if (answers.childElementCount > 0) {
-      const heading = document.createElement("div");
-      heading.textContent = "Bisherige Antworten:";
-      modalBody.classList.remove("d-none");
-      modalBody.appendChild(heading);
-      modalBody.appendChild(answers);
-    }
+    renderPlayerResponses("announceModalBody", "Bisherige Antworten:");
     showModal('#announceModal');
   });
 
   connection.on("AskGameType", function (message) {
+    renderPlayerResponses("announceGameTypeModalBody", "Bisherige Ansagen:");
     showModal('#announceGameTypeModal');
   });
 
