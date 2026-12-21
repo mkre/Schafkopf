@@ -22,6 +22,10 @@ namespace Schafkopf.Models
             {
                 return;
             }
+            // Capture everyone who might currently see revealed cards
+            // (playing players AND their spectators) before GameState.Reset()
+            // clears the playing players and spectator lists.
+            List<String> revealedCardViewers = GetPlayingPlayersConnectionIds();
             if (GameState.CurrentGameState == State.Playing)
             {
                 GameState.NewTrick();
@@ -38,7 +42,7 @@ namespace Schafkopf.Models
                 await player.SendHand(hub);
             }
             await SendPlayers(hub);
-            foreach (String connectionId in GetPlayersConnectionIds())
+            foreach (String connectionId in GetPlayersConnectionIds().Union(revealedCardViewers).Distinct())
             {
                 await hub.Clients.Client(connectionId).SendAsync("CloseAnnounceModal");
                 await hub.Clients.Client(connectionId).SendAsync("CloseAnnounceGameTypeModal");
@@ -47,6 +51,8 @@ namespace Schafkopf.Models
                 await hub.Clients.Client(connectionId).SendAsync("CloseWantToSpectateModal");
                 await hub.Clients.Client(connectionId).SendAsync("CloseAllowSpectatorModal");
                 await hub.Clients.Client(connectionId).SendAsync("CloseKnockModal");
+                await hub.Clients.Client(connectionId).SendAsync("CloseSchwartenModal");
+                await hub.Clients.Client(connectionId).SendAsync("ClearRevealedCards");
             }
             foreach (Player player in GameState.Players)
             {
@@ -172,6 +178,7 @@ namespace Schafkopf.Models
             GameState.AllowedToAnnounceContraPlayers.Clear();
             GameState.AddPlayerToAllowedToAnnounceContraPlayers(GameState.Group0);
             await SendUpdateContraButton(hub, GetPlayingPlayersConnectionIds());
+            await CheckAndOfferSchwarten(hub);
         }
 
         public async Task SendPlayerIsPlayingGameTypeAndColor(SchafkopfHub hub, List<String> connectionIds)
@@ -349,14 +356,7 @@ namespace Schafkopf.Models
                 {
                     // Send the leader's cards to all players and mark them as revealed
                     GameState.SetBettelBrettCardsRevealed();
-                    foreach (String connectionId in GetPlayingPlayersConnectionIds())
-                    {
-                        await hub.Clients.Client(connectionId).SendAsync(
-                            "RevealPlayerCards",
-                            GameState.Leader.Name,
-                            GameState.Leader.GetHandCards().Select(c => new { Color = c.Color, Number = c.Number }).ToList()
-                        );
-                    }
+                    await SendRevealedCards(hub, GameState.Leader, "Bettel Brett");
                 }
             }
         }
@@ -471,6 +471,115 @@ namespace Schafkopf.Models
                 }
 
             }
+        }
+
+        //-------------------------------------------------
+        // Send a player's remaining cards to all playing players
+        // (and their spectators). Every connection gets the position
+        // (left/top/right) from its own perspective, so the client
+        // can render the cards without guessing player names.
+        //-------------------------------------------------
+        public async Task SendRevealedCards(SchafkopfHub hub, Player revealedPlayer, string label)
+        {
+            List<Player> playingPlayers = GameState.PlayingPlayers;
+            for (int i = 0; i < playingPlayers.Count; i++)
+            {
+                await SendRevealedCardsToConnections(hub, revealedPlayer, playingPlayers[i], playingPlayers[i].GetConnectionIdsWithSpectators(), label);
+            }
+        }
+
+        public async Task SendRevealedCardsToConnections(SchafkopfHub hub, Player revealedPlayer, Player perspectivePlayer, List<string> connectionIds, string label)
+        {
+            List<Player> playingPlayers = GameState.PlayingPlayers;
+            int revealedIndex = playingPlayers.FindIndex(p => p.Id == revealedPlayer.Id);
+            int perspectiveIndex = playingPlayers.FindIndex(p => p.Id == perspectivePlayer.Id);
+            if (revealedIndex < 0 || perspectiveIndex < 0)
+            {
+                return;
+            }
+            // Position from the perspective player's point of view
+            // (same permutation as SendPlayers): 0 = bottom (self), 1 = left, 2 = top, 3 = right
+            int pos = (revealedIndex - perspectiveIndex + 4) % 4;
+            if (pos == 0)
+            {
+                // Own cards are already visible in the hand
+                return;
+            }
+            string[] positionNames = new string[] { "bottom", "left", "top", "right" };
+            var cards = revealedPlayer.GetHandCards()
+                .Select(c => new { Color = c.Color, Number = c.Number })
+                .ToList();
+            foreach (String connectionId in connectionIds)
+            {
+                await hub.Clients.Client(connectionId).SendAsync(
+                    "RevealPlayerCards",
+                    positionNames[pos],
+                    cards,
+                    label
+                );
+            }
+        }
+
+        //-------------------------------------------------
+        // Check if any player is guaranteed to win all remaining
+        // tricks and offer them the possibility to "schwarten".
+        //-------------------------------------------------
+        public async Task CheckAndOfferSchwarten(SchafkopfHub hub)
+        {
+            if (GameState.CurrentGameState != State.Playing || GameState.SchwartenOffered)
+            {
+                return;
+            }
+            if (GameState.TrickCount >= GameState.initial_number_of_cards_per_player)
+            {
+                return;
+            }
+            Player candidate = GameState.GetPlayerGuaranteedToWinAllRemainingTricks();
+            if (candidate == null)
+            {
+                return;
+            }
+            GameState.SetSchwartenOffered();
+            foreach (String connectionId in candidate.GetConnectionIdsWithSpectators())
+            {
+                await hub.Clients.Client(connectionId).SendAsync("AskSchwarten");
+            }
+        }
+
+        //-------------------------------------------------
+        // Player accepted "schwarten": reveal all cards,
+        // award all remaining points to the player's team,
+        // and show the usual end-of-game dialog.
+        //-------------------------------------------------
+        public async Task ExecuteSchwarten(SchafkopfHub hub, Player player)
+        {
+            GameState.SetSchwartenExecuted(player.Id);
+
+            // Award all remaining hand-card points to the schwarten player
+            int remainingPoints = 0;
+            foreach (Player p in GameState.PlayingPlayers)
+            {
+                remainingPoints += p.GetHandCards().Sum(c => c.getPoints());
+            }
+            GameState.AddPointsToPlayer(player, remainingPoints);
+
+            // Reveal every player's remaining cards to everyone
+            foreach (Player p in GameState.PlayingPlayers)
+            {
+                await SendRevealedCards(hub, p, "Geschwartet");
+            }
+
+            foreach (String connectionId in GetPlayingPlayersConnectionIds())
+            {
+                await hub.Clients.Client(connectionId).SendAsync(
+                    "ReceiveGameInfo",
+                    $"{player.Name} hat eingeschmissen / geschwartet!"
+                );
+            }
+
+            // Mark game as finished and show the usual end dialog
+            GameState.SetTrickCountToEnd();
+            await SendEndGameModal(hub, GetPlayingPlayersConnectionIds());
         }
 
         //-------------------------------------------------
@@ -782,29 +891,18 @@ $@"
                     await player.SendHand(hub, GameState.AnnouncedGame, GameState.GetTrumpColor());
                     await SendTakeTrickButton(hub, connectionIds);
                 
-                    // Resend revealed cards for BettelBrett to reconnecting player if needed
+                    // Resend revealed cards to reconnecting players if needed
                     if (GameState.AnnouncedGame == GameType.BettelBrett && GameState.HasRevealedBettelBrettCards && GameState.Leader != null)
                     {
-                        foreach (string connectionId in player.GetConnectionIds())
+                        await SendRevealedCardsToConnections(hub, GameState.Leader, player, connectionIds, "Bettel Brett");
+                    }
+                    if (GameState.SchwartenByPlayerId != null)
+                    {
+                        foreach (Player p in GameState.PlayingPlayers)
                         {
-                            if (connectionIds.Contains(connectionId))
-                            {
-                                await hub.Clients.Client(connectionId).SendAsync(
-                                    "RevealPlayerCards",
-                                    GameState.Leader.Name, 
-                                    GameState.Leader.GetHandCards().Select(c => new { Color = c.Color, Number = c.Number }).ToList()
-                                );
-                            }
+                            await SendRevealedCardsToConnections(hub, p, player, connectionIds, "Geschwartet");
                         }
-                    }                // Resend revealed cards for BettelBrett if needed
-                if (GameState.AnnouncedGame == GameType.BettelBrett && GameState.HasRevealedBettelBrettCards && GameState.Leader != null)
-                {
-                    await hub.Clients.Clients(connectionIds).SendAsync(
-                        "RevealPlayerCards",
-                        GameState.Leader.Name,
-                        GameState.Leader.GetHandCards().Select(c => new { Color = c.Color, Number = c.Number }).ToList()
-                    );
-                }
+                    }
                 await player.SendHand(hub, GameState.AnnouncedGame, GameState.GetTrumpColor());
                 await SendTakeTrickButton(hub, connectionIds);
                 await SendUpdateContraButton(hub, connectionIds);

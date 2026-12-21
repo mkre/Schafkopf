@@ -139,6 +139,15 @@ namespace Schafkopf.Models
             _TricksWon += 1;
         }
 
+        //-------------------------------------------------
+        // Add points to balance without incrementing trick count
+        // (used for schwarten / einschmeißen bonus points)
+        //-------------------------------------------------
+        public void AddBalanceOnly(int points)
+        {
+            _Balance += points;
+        }
+
         public void Announce(bool wantToPlay)
         {
             _WantToPlay = wantToPlay;

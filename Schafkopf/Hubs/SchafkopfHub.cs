@@ -292,6 +292,12 @@ namespace Schafkopf.Hubs
         public async Task PlayCard(String cardId)
         {
             Game game = ((Game)Context.Items["game"]);
+            if (game.GameState.CurrentGameState == State.Playing &&
+                game.GameState.TrickCount >= game.GameState.initial_number_of_cards_per_player)
+            {
+                // Game is over (normal end or schwarten), no more cards may be played
+                return;
+            }
             Color cardColor;
             Enum.TryParse(cardId.Split("-")[0], true, out cardColor);
             int cardNumber = Int16.Parse(cardId.Split("-")[1]);
@@ -545,6 +551,30 @@ namespace Schafkopf.Hubs
             }
         }
 
+        public async Task Schwarten(bool wantToSchwarten)
+        {
+            Game game = ((Game)Context.Items["game"]);
+            Player player = (Player)Context.Items["player"];
+            if (game.GameState.CurrentGameState != State.Playing)
+            {
+                return;
+            }
+            // Only the player who was offered schwarten may respond
+            Player candidate = game.GameState.GetPlayerGuaranteedToWinAllRemainingTricks();
+            if (candidate == null || candidate.Id != player.Id)
+            {
+                return;
+            }
+            foreach (String connectionId in player.GetConnectionIdsWithSpectators())
+            {
+                await Clients.Client(connectionId).SendAsync("CloseSchwartenModal");
+            }
+            if (wantToSchwarten)
+            {
+                await game.ExecuteSchwarten(this, player);
+            }
+        }
+
         public async Task TakeTrick()
         {
             Game game = ((Game)Context.Items["game"]);
@@ -558,19 +588,13 @@ namespace Schafkopf.Hubs
                 {
                     game.GameState.SetBettelBrettCardsRevealed();
                     // Send the leader's cards to all players
-                    foreach (String connectionId in game.GetPlayingPlayersConnectionIds())
-                    {
-                        await Clients.Client(connectionId).SendAsync(
-                            "RevealPlayerCards",
-                            game.GameState.Leader.Name,
-                            game.GameState.Leader.GetHandCards().Select(c => new { Color = c.Color, Number = c.Number }).ToList()
-                        );
-                    }
+                    await game.SendRevealedCards(this, game.GameState.Leader, "Bettel Brett");
                 }
 
                 if (game.GameState.TrickCount == game.GameState.initial_number_of_cards_per_player)
                 {
                     await game.SendEndGameModal(this, game.GetPlayingPlayersConnectionIds());
+                    return;
                 }
 
                 game.GameState.ActionPlayer = game.GameState.PlayingPlayers.FindIndex(p => p == player);
@@ -582,6 +606,7 @@ namespace Schafkopf.Hubs
                 {
                     await game.SendLastTrickButton(this, game.GetPlayingPlayersConnectionIds(), LastTrickButtonState.show);
                 }
+                await game.CheckAndOfferSchwarten(this);
             }
         }
 

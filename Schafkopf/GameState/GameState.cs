@@ -27,6 +27,41 @@ namespace Schafkopf.GameState
         private int _TrickCount = 0;
         public bool HasRevealedBettelBrettCards => _HasRevealedBettelBrettCards;
         private bool _HasRevealedBettelBrettCards = false;
+        public bool SchwartenOffered => _SchwartenOffered;
+        public string SchwartenByPlayerId => _SchwartenByPlayerId;
+
+        internal void SetSchwartenOffered()
+        {
+            lock (_Lock)
+            {
+                _SchwartenOffered = true;
+            }
+        }
+
+        internal void SetSchwartenExecuted(string playerId)
+        {
+            lock (_Lock)
+            {
+                _SchwartenByPlayerId = playerId;
+            }
+        }
+
+        internal void AddPointsToPlayer(Player player, int points)
+        {
+            lock (_Lock)
+            {
+                PlayerState playerState = _Players.Single(p => p.Id == player.Id);
+                playerState.AddBalanceOnly(points);
+            }
+        }
+
+        internal void SetTrickCountToEnd()
+        {
+            lock (_Lock)
+            {
+                _TrickCount = _initial_number_of_cards_per_player;
+            }
+        }
 
         internal void SetBettelBrettCardsRevealed()
         {
@@ -38,6 +73,8 @@ namespace Schafkopf.GameState
         private ContraState _CurrentContraState = ContraState.Null;
         private List<Player> _AllowedToAnnounceContraPlayers = new List<Player>();
         private Player _CurrentContraAnnouncer = null;
+        private bool _SchwartenOffered = false;
+        private string _SchwartenByPlayerId = null;
         private readonly object _Lock = new object();
 
         // public access is either read-only or synchronized through _Lock
@@ -277,6 +314,8 @@ namespace Schafkopf.GameState
                 _LastTrick = null;
                 _TrickCount = 0;
                 _HasRevealedBettelBrettCards = false;
+                _SchwartenOffered = false;
+                _SchwartenByPlayerId = null;
                 _ActionPlayer = -1;
                 _PlayingPlayers = new List<PlayerState>();
                 _CurrentContraState = ContraState.Null;
@@ -639,6 +678,66 @@ namespace Schafkopf.GameState
             }
 
             return partners;
+        }
+
+        ///<summary>
+        /// Returns the player who holds all of the highest still-unplayed cards,
+        /// guaranteeing them all remaining tricks regardless of play order.
+        /// Returns null if no player meets this condition.
+        ///</summary>
+        public Player GetPlayerGuaranteedToWinAllRemainingTricks()
+        {
+            lock (_Lock)
+            {
+                if (_CurrentGameState != State.Playing || _PlayingPlayers.Count != 4)
+                {
+                    return null;
+                }
+
+                int cardsPerPlayer = _PlayingPlayers[0].HandCards.Count;
+                if (cardsPerPlayer == 0)
+                {
+                    return null;
+                }
+
+                Color trump = GetTrumpColor();
+                GameType gameType = _AnnouncedGame;
+
+                // Collect all remaining hand cards with their owners
+                var allRemaining = new List<(Card card, PlayerState owner)>();
+                foreach (PlayerState player in _PlayingPlayers)
+                {
+                    foreach (Card card in player.HandCards)
+                    {
+                        allRemaining.Add((card, player));
+                    }
+                }
+
+                // Sort by intrinsic card value, descending
+                var sorted = allRemaining
+                    .OrderByDescending(x => x.card.GetValue(gameType, trump))
+                    .ToList();
+
+                // A player is guaranteed all remaining tricks iff they hold
+                // the top N cards, where N = their remaining hand count
+                foreach (PlayerState player in _PlayingPlayers)
+                {
+                    int handCount = player.HandCards.Count;
+                    if (handCount == 0)
+                    {
+                        continue;
+                    }
+                    bool holdsAllTop = sorted
+                        .Take(handCount)
+                        .All(x => x.owner == player);
+                    if (holdsAllTop)
+                    {
+                        return player;
+                    }
+                }
+
+                return null;
+            }
         }
     }
 }

@@ -220,6 +220,7 @@ function init() {
     hideModal('#gameIdModal');
     hideModal('#announceModal');
     hideModal('#knockModal');
+    hideModal('#schwartenModal');
     hideModal('#announceGameTypeModal');
     hideModal('#gameColorModal');
     hideModal('#wantToPlayModal');
@@ -307,13 +308,14 @@ function init() {
   });
 
   connection.on("GameOver", function (title, body) {
-    // Clear any revealed cards when game is over
-    const existingRevealedHands = document.querySelectorAll('.revealed-hand');
-    existingRevealedHands.forEach(hand => hand.remove());
-    
     document.getElementById("gameOverModalTitle").textContent = title;
     document.getElementById("gameOverModalBody").textContent = body;
     showModal('#gameOverModal');
+  });
+
+  connection.on("ClearRevealedCards", function () {
+    const existingRevealedHands = document.querySelectorAll('.revealed-hand');
+    existingRevealedHands.forEach(hand => hand.remove());
   });
 
   connection.on("AskAnnounce", function (message) {
@@ -333,6 +335,14 @@ function init() {
 
   connection.on("OpenWantToKnockModal", function (message) {
     showModal('#knockModal');
+  });
+
+  connection.on("AskSchwarten", function () {
+    showModal('#schwartenModal');
+  });
+
+  connection.on("CloseSchwartenModal", function () {
+    hideModal('#schwartenModal');
   });
 
   connection.on("AskWantToPlay", function (players, startPlayer, proposal) {
@@ -451,60 +461,71 @@ function init() {
     });
   }
 
-  connection.on("RevealPlayerCards", function(playerName, cards) {
-    // Remove any existing revealed cards first
-    const existingRevealedHands = document.querySelectorAll('.revealed-hand');
-    existingRevealedHands.forEach(hand => hand.remove());
-
-    // Try each possible position (top, left, right) to find the player
-    const positions = ['top', 'left', 'right'];
-    for (const pos of positions) {
-      const playerNameDiv = document.getElementById(`player-${pos}-name`);
-      if (playerNameDiv && playerNameDiv.textContent.includes(playerName)) {
-        const hand = document.createElement("div");
-        hand.className = 'revealed-hand';
-        
-        // Different styling based on position
-        if (pos === 'top') {
-          hand.style = "position: absolute; top: 60px; left: 50%; transform: translateX(-50%); text-align: center; z-index: 1000;";
-        } else if (pos === 'left') {
-          hand.style = "position: absolute; left: 60px; top: 50%; transform: translateY(-50%); text-align: center; z-index: 1000;";
-        } else if (pos === 'right') {
-          hand.style = "position: absolute; right: 60px; top: 50%; transform: translateY(-50%); text-align: center; z-index: 1000;";
-        }
-
-        // Create a label
-        const label = document.createElement("div");
-        label.textContent = "Bettel Brett";
-        label.style = "color: orange; font-weight: bold; margin-bottom: 5px;";
-        hand.appendChild(label);
-
-        // Add cards in a vertical arrangement for left/right, horizontal for top
-        const cardsContainer = document.createElement("div");
-        cardsContainer.style = pos === 'top' ? "display: flex; gap: 5px;" : "display: flex; flex-direction: column; gap: 5px;";
-        
-        for (const card of cards) {
-          const cardImg = document.createElement("img");
-          // Convert Color enum (number) to string representation
-          const colorMap = {
-            100: "Schellen",
-            200: "Herz",
-            300: "Gras", 
-            400: "Eichel"
-          };
-          const colorStr = colorMap[card.color];
-          cardImg.src = `/carddecks/noto/${colorStr}-${card.number}.svg`;
-          // Smaller cards for left/right positions
-          cardImg.style = pos === 'top' ? "width: 60px;" : "width: 60px;";
-          cardsContainer.appendChild(cardImg);
-        }
-        hand.appendChild(cardsContainer);
-
-        // Add to the player's container
-        playerNameDiv.parentElement.appendChild(hand);
-        break;
-      }
+  connection.on("RevealPlayerCards", function(posName, cards, labelText) {
+    if (posName !== 'top' && posName !== 'left' && posName !== 'right') {
+      return;
     }
+    // Remove any existing revealed cards for this position only
+    document.querySelectorAll('.revealed-hand[data-position="' + posName + '"]').forEach(hand => hand.remove());
+
+    const playerNameDiv = document.getElementById(`player-${posName}-name`);
+    if (!playerNameDiv) {
+      return;
+    }
+    const rect = playerNameDiv.getBoundingClientRect();
+
+    const hand = document.createElement("div");
+    hand.className = 'revealed-hand';
+    hand.dataset.position = posName;
+    // Render at document root with position: fixed and a z-index above the
+    // modal backdrop (1040) and dialog (1050), so the cards stay visible and
+    // reviewable while the game-over dialog is open. The player containers
+    // create stacking contexts (z-index: 50) that would otherwise trap the
+    // cards behind the modal.
+    hand.style.position = "fixed";
+    hand.style.zIndex = "2000";
+    hand.style.textAlign = "center";
+    if (posName === 'top') {
+      hand.style.top = (rect.bottom + 8) + "px";
+      hand.style.left = (rect.left + rect.width / 2) + "px";
+      hand.style.transform = "translateX(-50%)";
+    } else if (posName === 'left') {
+      hand.style.left = (rect.right + 8) + "px";
+      hand.style.top = (rect.top + rect.height / 2) + "px";
+      hand.style.transform = "translateY(-50%)";
+    } else {
+      hand.style.left = (rect.left - 8) + "px";
+      hand.style.top = (rect.top + rect.height / 2) + "px";
+      hand.style.transform = "translate(-100%, -50%)";
+    }
+
+    // Create a label
+    const label = document.createElement("div");
+    label.textContent = labelText || "Bettel Brett";
+    label.style = "color: orange; font-weight: bold; margin-bottom: 5px;";
+    hand.appendChild(label);
+
+    // Add cards in a vertical arrangement for left/right, horizontal for top
+    const cardsContainer = document.createElement("div");
+    cardsContainer.style = posName === 'top' ? "display: flex; gap: 5px;" : "display: flex; flex-direction: column; gap: 5px;";
+
+    for (const card of cards) {
+      const cardImg = document.createElement("img");
+      // Convert Color enum (number) to string representation
+      const colorMap = {
+        100: "Schellen",
+        200: "Herz",
+        300: "Gras",
+        400: "Eichel"
+      };
+      const colorStr = colorMap[card.color];
+      cardImg.src = `/carddecks/noto/${colorStr}-${card.number}.svg`;
+      cardImg.style = "width: 60px;";
+      cardsContainer.appendChild(cardImg);
+    }
+    hand.appendChild(cardsContainer);
+
+    document.body.appendChild(hand);
   });
 
   connection.on("ReceiveHand", function (cards) {
@@ -567,6 +588,10 @@ function init() {
 
   connection.on("ReceivePlayers", function (players, infos, actionPlayer, currentGameState) {
     gameState = currentGameState;
+    // Safety net: once the game is reset to Idle, no revealed cards may remain
+    if (currentGameState === "Idle") {
+      document.querySelectorAll('.revealed-hand').forEach(hand => hand.remove());
+    }
     const playersPositions = new Array("player-bottom", "player-left", "player-top", "player-right");
     for (let i = 0; i < 4; i++) {
       const player = document.getElementById(playersPositions[i] + "-name");
@@ -747,6 +772,26 @@ document
   .getElementById("knockNoButton")
   .addEventListener("click", function (event) {
     connection.invoke("Knock", false).catch(function (err) {
+      return console.error(err.toString());
+    });
+    event.preventDefault();
+  });
+
+document
+  .getElementById("schwartenYesButton")
+  .addEventListener("click", function (event) {
+    hideModal('#schwartenModal');
+    connection.invoke("Schwarten", true).catch(function (err) {
+      return console.error(err.toString());
+    });
+    event.preventDefault();
+  });
+
+document
+  .getElementById("schwartenNoButton")
+  .addEventListener("click", function (event) {
+    hideModal('#schwartenModal');
+    connection.invoke("Schwarten", false).catch(function (err) {
       return console.error(err.toString());
     });
     event.preventDefault();
