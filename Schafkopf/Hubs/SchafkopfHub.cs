@@ -6,12 +6,25 @@ using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using System.Linq;
 using Schafkopf.GameState;
+using Microsoft.AspNetCore.Hosting;
 
 namespace Schafkopf.Hubs
 {
     public class SchafkopfHub : Hub
     {
         public static Dictionary<String, Game> Games = new Dictionary<String, Game>();
+
+        private readonly IWebHostEnvironment _env;
+
+        public SchafkopfHub(IWebHostEnvironment env)
+        {
+            _env = env;
+        }
+
+        public List<string> GetCardDecks()
+        {
+            return CardDeckProvider.GetAvailableDecks(_env);
+        }
         public async Task SendChatMessage(string message, string voice)
         {
             Game game = ((Game)Context.Items["game"]);
@@ -322,6 +335,7 @@ namespace Schafkopf.Hubs
             Player player = game.GameState.Players.Single(p => p.Id == userId);
             game.GameState.AddPlayerConnectionId(Context.ConnectionId, player);
             Context.Items.Add("player", player);
+            await Clients.Caller.SendAsync("ReceiveCardDeck", game.GameState.Rules.cardDeck, game.GameState.Rules.cardDeckExtension);
             await Clients.Caller.SendAsync("ReceiveSystemMessage", $"Willkommen zurück, {player.Name}!");
             await game.SendPlayersInfo(this);
             await game.SendPlayers(this);
@@ -367,12 +381,17 @@ namespace Schafkopf.Hubs
             }
         }
 
-        public async Task<bool> CreateGame(string gameId, bool isShortHand, bool withBettel, bool withHochzeit, bool withKlopfen)
+        public async Task<bool> CreateGame(string gameId, bool isShortHand, bool withBettel, bool withHochzeit, bool withKlopfen, string cardDeck)
         {
             Game game;
             if (Games.Keys.Contains(gameId))
             {
                 await Clients.Caller.SendAsync("ReceiveError", "Tisch existiert bereits!");
+                return false;
+            }
+            else if (!CardDeckProvider.IsValidDeck(_env, cardDeck))
+            {
+                await Clients.Caller.SendAsync("ReceiveError", "Ungültiges Kartendeck!");
                 return false;
             }
             else
@@ -383,6 +402,8 @@ namespace Schafkopf.Hubs
                 rules.isHochzeitEnabled = withHochzeit;
                 rules.isKlopfenEnabled = withKlopfen;
                 rules.contraMustBeSaidBeforeTrickCard = 2;
+                rules.cardDeck = cardDeck;
+                rules.cardDeckExtension = CardDeckProvider.GetDeckExtension(_env, cardDeck);
                 game = new Game(rules);
                 Games[gameId] = game;
                 return true;
@@ -463,6 +484,7 @@ namespace Schafkopf.Hubs
             player = game.GameState.AddPlayer(userName, Context.ConnectionId);
             Context.Items.Add("player", player);
             await Clients.Caller.SendAsync("StoreUser", player.Id, player.Name);
+            await Clients.Caller.SendAsync("ReceiveCardDeck", game.GameState.Rules.cardDeck, game.GameState.Rules.cardDeckExtension);
             await game.AddPlayer(player, this);
         }
 

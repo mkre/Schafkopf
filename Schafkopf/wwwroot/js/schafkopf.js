@@ -20,6 +20,43 @@ try {
 let connection;
 connect();
 
+// Name of the card deck of the current table, sent by the server (ReceiveCardDeck).
+// Used to build the card image URLs. Defaults to the built-in "noto" deck.
+let cardDeck = "noto";
+// File extension of the card images of the current deck (e.g. "svg" or "png"),
+// also sent by the server. All cards of a deck share the same extension.
+let cardDeckExt = "svg";
+
+function getCardImageUrl(cardName) {
+  return `/carddecks/${cardDeck}/${cardName}.${cardDeckExt}`;
+}
+
+function populateCardDeckSelect() {
+  const select = document.getElementById("cardDeckSelect");
+  if (!select) {
+    return;
+  }
+  const previousSelection = select.value;
+  connection.invoke("GetCardDecks")
+    .then((decks) => {
+      select.innerHTML = "";
+      for (const deck of decks) {
+        const option = document.createElement("option");
+        option.value = deck;
+        option.textContent = deck;
+        select.appendChild(option);
+      }
+      if (decks.includes(previousSelection)) {
+        select.value = previousSelection;
+      } else if (decks.includes("noto")) {
+        select.value = "noto";
+      }
+    })
+    .catch(function (err) {
+      return console.error(err.toString());
+    });
+}
+
 function showModal(modal) {
   modalState[modal] = true;
   $(modal).modal({ keyboard: false, backdrop: "static" });
@@ -103,6 +140,7 @@ function connect() {
         localStorage.removeItem("gameId");
         localStorage.removeItem("userId");
         showModal('#gameIdModal');
+        populateCardDeckSelect();
         $('#gameIdModal').on('shown.bs.modal', function () {
           $('#gameIdInput').focus();
         })
@@ -302,9 +340,15 @@ function init() {
     localStorage.removeItem("userId");
     document.getElementById("gameIdInput").value = "";
     showModal('#gameIdModal');
+    populateCardDeckSelect();
     $('#gameIdModal').on('shown.bs.modal', function () {
       $('#gameIdInput').focus();
     })
+  });
+
+  connection.on("ReceiveCardDeck", function (deck, ext) {
+    cardDeck = deck;
+    cardDeckExt = ext || "svg";
   });
 
   connection.on("GameOver", function (title, body) {
@@ -519,7 +563,7 @@ function init() {
         400: "Eichel"
       };
       const colorStr = colorMap[card.color];
-      cardImg.src = `/carddecks/noto/${colorStr}-${card.number}.svg`;
+      cardImg.src = getCardImageUrl(`${colorStr}-${card.number}`);
       cardImg.style = "width: 60px;";
       cardsContainer.appendChild(cardImg);
     }
@@ -539,7 +583,7 @@ function init() {
     
     for (const cardName of cards) {
       var card = document.createElement("img");
-      card.src = `/carddecks/noto/${cardName}.svg`;
+      card.src = getCardImageUrl(cardName);
       card.style = "width: 12.5%;";
       card.id = cardName;
       
@@ -637,10 +681,10 @@ function init() {
     {
       zIndexCardsLastTrick = zIndexCardsCurrentTrick;
     }
-    document.getElementById("card-bottom").src = cards[0] != "" ? `/carddecks/noto/${cards[0]}.svg` : "/carddecks/blank.svg";
-    document.getElementById("card-left").src = cards[1] != "" ? `/carddecks/noto/${cards[1]}.svg` : "/carddecks/blank.svg";
-    document.getElementById("card-top").src = cards[2] != "" ? `/carddecks/noto/${cards[2]}.svg` : "/carddecks/blank.svg";
-    document.getElementById("card-right").src = cards[3] != "" ? `/carddecks/noto/${cards[3]}.svg` : "/carddecks/blank.svg";
+    document.getElementById("card-bottom").src = cards[0] != "" ? getCardImageUrl(cards[0]) : "/carddecks/blank.svg";
+    document.getElementById("card-left").src = cards[1] != "" ? getCardImageUrl(cards[1]) : "/carddecks/blank.svg";
+    document.getElementById("card-top").src = cards[2] != "" ? getCardImageUrl(cards[2]) : "/carddecks/blank.svg";
+    document.getElementById("card-right").src = cards[3] != "" ? getCardImageUrl(cards[3]) : "/carddecks/blank.svg";
   });
 
   connection.on("ReceiveLastTrickButton", function (buttonState) {
@@ -1047,7 +1091,8 @@ document
             document.getElementById("kurzesBlattRadio").checked,
             document.getElementById("bettelEnabledCheck").checked,
             document.getElementById("hochzeitEnabledCheck").checked,
-            document.getElementById("klopfenEnabledCheck").checked)
+            document.getElementById("klopfenEnabledCheck").checked,
+            document.getElementById("cardDeckSelect").value)
             .then((created) => {
               if (!created) {
                 return;

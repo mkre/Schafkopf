@@ -78,6 +78,42 @@ Note, that this is a German game so everything in the game is in German.
 * Chat
 * More than 4 Players (additional players can spectate if not playing)
 
+## Custom card decks
+
+The built-in card decks (`noto`, `simple`) live in `Schafkopf/wwwroot/carddecks`. You can sideload your own card decks without rebuilding the app or putting them into the git repo: mount a folder into the container at `/carddecks`.
+
+```bash
+docker build Schafkopf -t schafkopf
+docker run -p 80:8080 -v /path/to/my-decks:/carddecks schafkopf
+```
+
+Each **subfolder** of the mounted folder is one card deck. The folder name is shown in the "Kartendeck" dropdown when creating a new table, e.g.:
+
+```
+/carddecks
+├── my-own-deck/
+│   ├── Schellen-7.svg
+│   ├── Schellen-8.svg
+│   └── ... (one file per card)
+└── another-deck/
+    └── ...
+```
+
+Every card must be present as a separate file with a predefined name, using the same file names as in the built-in decks `noto` and `simple`:
+
+- `<Color>-<Number>.<ext>`, where `<Color>` is one of `Schellen`, `Herz`, `Gras`, `Eichel`
+- `<Number>` is one of `7`, `8`, `9`, `10`, `2`, `3`, `4`, `11` (e.g. `Herz-10.svg`, `Eichel-11.svg`)
+- `<ext>` is the image file extension, e.g. `svg`, `png`, `jpg`, `webp`, `tif`. All cards of one deck must use the same extension; the app detects it automatically per deck.
+
+"Kurzes Blatt" only uses the 24 cards with numbers `9`, `10`, `2`, `3`, `4`, `11`; "Langes Blatt" additionally requires the `7` and `8` cards. So a deck should contain all 32 files to support both.
+
+Notes:
+
+- Custom decks are served under the same `/carddecks/...` URL path as the built-in decks.
+- Only folders that contain at least one correctly named card file are listed in the dropdown.
+- A custom deck whose folder has the same name as a built-in deck overrides the built-in one.
+- The chosen deck applies to the whole table; all players (and spectators) see the cards in that deck.
+
 ## Screenshots
 
 ![screenshot of app in light mode](screenshots/light.png "Light Mode")

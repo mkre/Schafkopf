@@ -904,6 +904,10 @@ $@"
 
         public async Task SendUpdatedGameState(Player player, SchafkopfHub hub, List<string> connectionIds)
         {
+            foreach (string connectionId in connectionIds)
+            {
+                await hub.Clients.Client(connectionId).SendAsync("ReceiveCardDeck", GameState.Rules.cardDeck, GameState.Rules.cardDeckExtension);
+            }
             await SendPlayers(hub);
                 if (GameState.CurrentGameState == State.Playing)
                 {

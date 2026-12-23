@@ -55,8 +55,8 @@ namespace Schafkopf.Models
                 CardsList.Add(new Card(Color.Gras, 7));
                 CardsList.Add(new Card(Color.Gras, 8));
 
-                CardsList.Add(new Card(Color.Gras, 7));
-                CardsList.Add(new Card(Color.Gras, 8));
+                CardsList.Add(new Card(Color.Eichel, 7));
+                CardsList.Add(new Card(Color.Eichel, 8));
 
             }
 
