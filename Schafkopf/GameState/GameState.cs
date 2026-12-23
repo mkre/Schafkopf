@@ -359,6 +359,9 @@ namespace Schafkopf.GameState
                     }
                     _PlayingPlayers[i].HandCards = new List<Card>(HandCards);
                 }
+
+                // Developer test mode: fixed hand cards via environment variable (not exposed in the UI)
+                TestHandMode.Apply(_PlayingPlayers);
             }
         }
 
@@ -678,6 +681,57 @@ namespace Schafkopf.GameState
             }
 
             return partners;
+        }
+
+        ///<summary>
+        /// Returns the player who holds "Sie" immediately after the cards are dealt,
+        /// or null if no player has Sie. "Sie" means holding all four Obers plus the
+        /// highest Unters: in short hand the two highest Unters (Eichel and Gras),
+        /// in long hand all four Unters. The player wins the game instantly.
+        ///</summary>
+        public Player GetPlayerWithSie()
+        {
+            lock (_Lock)
+            {
+                return GetPlayerWithSie(_PlayingPlayers, Rules.isShortHand);
+            }
+        }
+
+        public static PlayerState GetPlayerWithSie(IReadOnlyList<PlayerState> playingPlayers, bool isShortHand)
+        {
+            if (playingPlayers.Count != 4)
+            {
+                return null;
+            }
+            Color[] allColors = new Color[] { Color.Schellen, Color.Herz, Color.Gras, Color.Eichel };
+            foreach (PlayerState player in playingPlayers)
+            {
+                bool hasAllObers = allColors.All(color => player.HandCards.Any(c => c.Color == color && c.Number == 3));
+                if (!hasAllObers)
+                {
+                    continue;
+                }
+                if (isShortHand)
+                {
+                    // The two highest Unters are Eichel and Gras
+                    bool hasHighestUnters =
+                        player.HandCards.Any(c => c.Color == Color.Eichel && c.Number == 2) &&
+                        player.HandCards.Any(c => c.Color == Color.Gras && c.Number == 2);
+                    if (hasHighestUnters)
+                    {
+                        return player;
+                    }
+                }
+                else
+                {
+                    bool hasAllUnters = allColors.All(color => player.HandCards.Any(c => c.Color == color && c.Number == 2));
+                    if (hasAllUnters)
+                    {
+                        return player;
+                    }
+                }
+            }
+            return null;
         }
 
         ///<summary>

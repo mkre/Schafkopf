@@ -119,11 +119,36 @@ namespace Schafkopf.Models
             }
 
             await SendStartPlayer(hub, GetPlayingPlayersConnectionIds());
+            if (await CheckIfOnePlayerHasSie(hub))
+            {
+                return;
+            }
             if (await CheckIfOnePlayerHas6Nixerl(hub))
             {
                 return;
             }
             await SendAskAnnounceHochzeit(hub);
+        }
+
+        private async Task<bool> CheckIfOnePlayerHasSie(SchafkopfHub hub)
+        {
+            Player siePlayer = GameState.GetPlayerWithSie();
+            if (siePlayer == null)
+            {
+                return false;
+            }
+            // Winner takes it all: award all card points (120) to the winner
+            int totalPoints = GameState.PlayingPlayers.Sum(p => p.GetHandCards().Sum(c => c.getPoints()));
+            GameState.AddPointsToPlayer(siePlayer, totalPoints);
+            string message = $"{siePlayer.Name}: {totalPoints} Punkte ||| Alle anderen: 0 Punkte";
+            // Show everyone the winning hand
+            await SendRevealedCards(hub, siePlayer, "Sie");
+            foreach (String connectionId in GetPlayingPlayersConnectionIds())
+            {
+                await hub.Clients.Client(connectionId).SendAsync("GameOver", $"{siePlayer.Name} hat Sie!", message);
+                await hub.Clients.Client(connectionId).SendAsync("ReceiveGameInfo", $"{siePlayer.Name} hat Sie! {message}");
+            }
+            return true;
         }
 
         private async Task<bool> CheckIfOnePlayerHas6Nixerl(SchafkopfHub hub)
